@@ -25,6 +25,9 @@ class UnidadDeTrabajo:
         self.socios = RepositorioSocios(self.root)
         self.prestamos = RepositorioPrestamos(self.root)
 
+        # Guardamos la estructura inicial de root antes de cada operación.
+        transaction.commit()
+
     def __enter__(self):
         return self
 

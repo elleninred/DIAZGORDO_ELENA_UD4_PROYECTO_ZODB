@@ -73,7 +73,7 @@ class CatalogoServicio:
                 raise LibroNoEncontrado("No existe ese libro.")
 
             if titulo is not None:
-                libro.titulo = titulo.strip()
+                self.uow.libros.cambiar_titulo(libro, titulo)
 
             if precio is not None:
                 try:
@@ -89,7 +89,7 @@ class CatalogoServicio:
                 nuevo_autor = self.uow.autores.obtener(id_autor)
                 if nuevo_autor is None:
                     raise AutorNoEncontrado("No existe ese autor.")
-                libro.cambiar_autor(nuevo_autor)
+                self.uow.libros.cambiar_autor(libro, nuevo_autor)
 
         return libro
 
@@ -98,7 +98,7 @@ class CatalogoServicio:
             libro = self.uow.libros.buscar_por_isbn(isbn)
             if libro is None:
                 raise LibroNoEncontrado("No existe ese libro.")
-            libro.desactivar()
+            self.uow.libros.desactivar(libro)
 
     def buscar_libro_por_isbn(self, isbn):
         return self.uow.libros.buscar_por_isbn(isbn)

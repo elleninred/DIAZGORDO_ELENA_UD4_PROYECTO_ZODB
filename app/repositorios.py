@@ -1,6 +1,7 @@
 """Repositorios: guardan y buscan objetos en las colecciones de ZODB."""
 
 from BTrees.OOBTree import OOBTree
+from persistent.list import PersistentList
 
 
 def _coleccion(raiz, nombre):
@@ -34,30 +35,124 @@ class RepositorioLibros:
     def __init__(self, raiz):
         self.libros = _coleccion(raiz, "libros")
 
+        # Cada índice guarda una clave y la lista de ISBN que coinciden.
+        crear_indice_titulo = "libros_por_titulo" not in raiz
+        crear_indice_autor = "libros_por_autor" not in raiz
+        self.libros_por_titulo = _coleccion(raiz, "libros_por_titulo")
+        self.libros_por_autor = _coleccion(raiz, "libros_por_autor")
+
+        # Si es la primera vez que existen los índices, los rellenamos
+        # con los libros que ya estuvieran guardados.
+        if crear_indice_titulo or crear_indice_autor:
+            for libro in self.libros.values():
+                if not libro.activo:
+                    continue
+                if crear_indice_titulo:
+                    self._agregar_a_indice(
+                        self.libros_por_titulo,
+                        self._normalizar_titulo(libro.titulo),
+                        libro.isbn,
+                    )
+                if crear_indice_autor:
+                    self._agregar_a_indice(
+                        self.libros_por_autor,
+                        libro.autor.id_autor,
+                        libro.isbn,
+                    )
+
+    @staticmethod
+    def _normalizar_titulo(titulo):
+        return " ".join(titulo.strip().lower().split())
+
+    @staticmethod
+    def _agregar_a_indice(indice, clave, isbn):
+        if clave not in indice:
+            indice[clave] = PersistentList()
+        if isbn not in indice[clave]:
+            indice[clave].append(isbn)
+
+    @staticmethod
+    def _quitar_de_indice(indice, clave, isbn):
+        if clave in indice and isbn in indice[clave]:
+            indice[clave].remove(isbn)
+            if len(indice[clave]) == 0:
+                del indice[clave]
+
     def agregar(self, libro):
         if libro.isbn in self.libros:
             raise ValueError("Ya existe un libro con ese ISBN.")
         self.libros[libro.isbn] = libro
+        self._agregar_a_indice(
+            self.libros_por_titulo,
+            self._normalizar_titulo(libro.titulo),
+            libro.isbn,
+        )
+        self._agregar_a_indice(
+            self.libros_por_autor,
+            libro.autor.id_autor,
+            libro.isbn,
+        )
 
     def buscar_por_isbn(self, isbn):
         return self.libros.get(isbn.strip())
 
     def buscar_por_titulo(self, texto):
-        # Esta búsqueda recorre los libros; más adelante se añadirá un índice.
-        texto = texto.strip().lower()
-        return [
-            libro
-            for libro in self.libros.values()
-            if texto in libro.titulo.lower()
-        ]
+        """Busca por título usando el índice y permite coincidencias parciales."""
+        texto = self._normalizar_titulo(texto)
+        if not texto:
+            return []
+
+        isbns = []
+        for titulo, libros_del_titulo in self.libros_por_titulo.items():
+            if texto in titulo:
+                isbns.extend(libros_del_titulo)
+        return [self.libros[isbn] for isbn in isbns]
 
     def buscar_por_autor(self, id_autor):
         id_autor = id_autor.strip().lower()
-        return [
-            libro
-            for libro in self.libros.values()
-            if libro.autor.id_autor == id_autor
-        ]
+        isbns = self.libros_por_autor.get(id_autor, [])
+        return [self.libros[isbn] for isbn in isbns]
+
+    def cambiar_titulo(self, libro, nuevo_titulo):
+        """Cambia el título y mueve el ISBN a la entrada correcta del índice."""
+        nuevo_titulo = nuevo_titulo.strip()
+        if not nuevo_titulo:
+            raise ValueError("El título no puede estar vacío.")
+
+        titulo_anterior = self._normalizar_titulo(libro.titulo)
+        titulo_nuevo = self._normalizar_titulo(nuevo_titulo)
+
+        if libro.activo and titulo_anterior != titulo_nuevo:
+            self._quitar_de_indice(self.libros_por_titulo, titulo_anterior, libro.isbn)
+            self._agregar_a_indice(self.libros_por_titulo, titulo_nuevo, libro.isbn)
+
+        libro.titulo = nuevo_titulo
+
+    def cambiar_autor(self, libro, nuevo_autor):
+        """Actualiza la relación del libro y su entrada en el índice de autores."""
+        autor_anterior = libro.autor.id_autor
+        autor_nuevo = nuevo_autor.id_autor
+
+        if libro.activo and autor_anterior != autor_nuevo:
+            self._quitar_de_indice(self.libros_por_autor, autor_anterior, libro.isbn)
+            self._agregar_a_indice(self.libros_por_autor, autor_nuevo, libro.isbn)
+
+        libro.cambiar_autor(nuevo_autor)
+
+    def desactivar(self, libro):
+        """Desactiva el libro y lo quita de los índices de búsqueda."""
+        if libro.activo:
+            self._quitar_de_indice(
+                self.libros_por_titulo,
+                self._normalizar_titulo(libro.titulo),
+                libro.isbn,
+            )
+            self._quitar_de_indice(
+                self.libros_por_autor,
+                libro.autor.id_autor,
+                libro.isbn,
+            )
+            libro.desactivar()
 
     def listar(self):
         return list(self.libros.values())
