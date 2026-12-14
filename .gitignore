@@ -1,2 +1,11 @@
 /.venv/
 /.idea/
+
+# Archivos generados por Python y pytest
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Base de datos y archivos auxiliares de ZODB
+datos/*.fs
+datos/*.fs.*
