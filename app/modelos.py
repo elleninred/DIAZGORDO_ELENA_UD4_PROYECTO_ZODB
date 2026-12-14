@@ -30,8 +30,9 @@ class PrestamoYaDevuelto(Exception):
 class Autor(Persistent):
     def __init__(self, nombre_completo):
         self.nombre_completo = nombre_completo.strip()
-        # Usamos el nombre normalizado como identificador del autor.
+        # El nombre en minúsculas sirve como identificador sencillo del autor.
         self.id_autor = self.nombre_completo.lower()
+        # PersistentList permite que ZODB detecte cambios en esta colección.
         self.libros = PersistentList()
 
     def agregar_libro(self, libro):
@@ -57,6 +58,7 @@ class Libro(Persistent):
         self.cambiar_autor(autor)
 
     def cambiar_autor(self, nuevo_autor):
+        # Actualizamos los dos extremos de la relación Libro-Autor.
         if self.autor is not None:
             self.autor.libros.remove(self)
 
@@ -65,6 +67,7 @@ class Libro(Persistent):
             nuevo_autor.libros.append(self)
 
     def agregar_ejemplar(self, ejemplar):
+        # Si el ejemplar cambia de libro, quitamos la relación anterior.
         if ejemplar.libro is not None:
             ejemplar.libro.ejemplares.remove(ejemplar)
 
@@ -99,6 +102,7 @@ class Socio(Persistent):
 
 class Prestamo(Persistent):
     def __init__(self, id_prestamo, socio, ejemplares, fecha_limite):
+        # Primero validamos to do; después cambiamos los ejemplares a PRESTADO.
         if not socio.activo:
             raise SocioInactivo("El socio está inactivo.")
 
@@ -132,6 +136,7 @@ class Prestamo(Persistent):
         return self.abierto and self.fecha_limite < date.today()
 
     def devolver(self):
+        # Una devolución cierra el préstamo y libera todos sus ejemplares.
         if not self.abierto:
             raise PrestamoYaDevuelto("El préstamo ya se había devuelto.")
 

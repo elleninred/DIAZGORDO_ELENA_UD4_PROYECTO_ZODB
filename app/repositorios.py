@@ -11,6 +11,8 @@ def _coleccion(raiz, nombre):
 
 
 class RepositorioAutores:
+    """Guarda autores usando su identificador como clave."""
+
     def __init__(self, raiz):
         self.autores = _coleccion(raiz, "autores")
 
@@ -27,6 +29,8 @@ class RepositorioAutores:
 
 
 class RepositorioLibros:
+    """Guarda y busca libros identificados por su ISBN."""
+
     def __init__(self, raiz):
         self.libros = _coleccion(raiz, "libros")
 
@@ -39,6 +43,7 @@ class RepositorioLibros:
         return self.libros.get(isbn.strip())
 
     def buscar_por_titulo(self, texto):
+        # Esta búsqueda recorre los libros; más adelante se añadirá un índice.
         texto = texto.strip().lower()
         return [
             libro
@@ -59,6 +64,8 @@ class RepositorioLibros:
 
 
 class RepositorioEjemplares:
+    """Guarda ejemplares usando su código como clave."""
+
     def __init__(self, raiz):
         self.ejemplares = _coleccion(raiz, "ejemplares")
 
@@ -75,6 +82,8 @@ class RepositorioEjemplares:
 
 
 class RepositorioSocios:
+    """Guarda socios usando su identificador como clave."""
+
     def __init__(self, raiz):
         self.socios = _coleccion(raiz, "socios")
 
@@ -91,6 +100,8 @@ class RepositorioSocios:
 
 
 class RepositorioPrestamos:
+    """Guarda préstamos y permite listar los que siguen abiertos o retrasados."""
+
     def __init__(self, raiz):
         self.prestamos = _coleccion(raiz, "prestamos")
 

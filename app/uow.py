@@ -11,6 +11,8 @@ from app.repositorios import (
 
 
 class UnidadDeTrabajo:
+    """Abre ZODB, prepara repositorios y gestiona las transacciones."""
+
     def __init__(self):
         self.storage = FileStorage.FileStorage("datos/biblioteca.fs")
         self.db = DB(self.storage)
@@ -27,6 +29,7 @@ class UnidadDeTrabajo:
         return self
 
     def __exit__(self, tipo_error, error, traza):
+        # Si el bloque terminó bien, guardamos; con error, deshacemos cambios.
         if tipo_error is not None:
             self.abort()
             return False
@@ -40,11 +43,16 @@ class UnidadDeTrabajo:
         return False
 
     def commit(self):
+        """Confirma los cambios hechos durante la operación actual."""
         transaction.commit()
 
     def abort(self):
+        """Cancela los cambios de la operación actual."""
         transaction.abort()
 
     def close(self):
+        """Cierra la conexión y la base de datos al terminar la aplicación."""
+        # Descartamos cualquier cambio que hubiera quedado sin confirmar.
+        self.abort()
         self.connection.close()
         self.db.close()

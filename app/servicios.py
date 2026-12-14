@@ -33,6 +33,8 @@ class PrestamoNoEncontrado(Exception):
 
 
 class CatalogoServicio:
+    """Coordina las operaciones de autores, libros y ejemplares."""
+
     def __init__(self, uow):
         self.uow = uow
 
@@ -44,6 +46,7 @@ class CatalogoServicio:
 
     def crear_libro(self, isbn, titulo, precio, id_autor):
         with self.uow:
+            # Buscamos el autor antes de crear el libro para comprobar que existe.
             autor = self.uow.autores.obtener(id_autor)
             if autor is None:
                 raise AutorNoEncontrado("No existe ese autor.")
@@ -63,6 +66,7 @@ class CatalogoServicio:
         return ejemplar
 
     def modificar_libro(self, isbn, titulo=None, precio=None, id_autor=None):
+        """Cambia los datos indicados y mantiene la relación con el autor."""
         with self.uow:
             libro = self.uow.libros.buscar_por_isbn(isbn)
             if libro is None:
@@ -110,6 +114,8 @@ class CatalogoServicio:
 
 
 class SociosServicio:
+    """Coordina las altas, búsquedas y cambios de estado de socios."""
+
     def __init__(self, uow):
         self.uow = uow
 
@@ -138,11 +144,14 @@ class SociosServicio:
 
 
 class PrestamosServicio:
+    """Coordina préstamos y devoluciones en una sola transacción."""
+
     def __init__(self, uow):
         self.uow = uow
 
     def registrar_prestamo(self, id_prestamo, id_socio, codigos_ejemplares, fecha_limite):
         with self.uow:
+            # Buscamos al socio y todas las copias antes de registrar el préstamo.
             socio = self.uow.socios.obtener(id_socio)
             if socio is None:
                 raise SocioNoEncontrado("No existe ese socio.")
