@@ -1,86 +1,140 @@
-from datetime import datetime, date
+"""Modelos persistentes de la biblioteca."""
 
-from sqlalchemy import String, ForeignKey, Integer, DateTime, Date
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from datetime import date
+from decimal import Decimal, InvalidOperation
+
+from persistent import Persistent
+from persistent.list import PersistentList
 
 
-class Base(DeclarativeBase):
+DISPONIBLE = "DISPONIBLE"
+PRESTADO = "PRESTADO"
+
+
+class PrecioInvalido(ValueError):
     pass
 
-class Autor(Base):
-    __tablename__ = "autores"
 
-    id_autor: Mapped[int] = mapped_column(primary_key=True)
-    nombre: Mapped[str] = mapped_column(String(100))
-    apellidos: Mapped[str] = mapped_column(String(150))
+class SocioInactivo(Exception):
+    pass
 
-    libros: Mapped[list["Libro"]] = relationship(back_populates="autor")
 
-    def __repr__(self) -> str:
-        return (
-            f"Autor(id_autor={self.id_autor!r}, "
-            f"nombre={self.nombre!r}, apellidos={self.apellidos!r})"
-        )
+class EjemplarNoDisponible(Exception):
+    pass
 
-class Ejemplar(Base):
-    __tablename__ = "ejemplares"
 
-    id_ejemplar: Mapped[int] = mapped_column(primary_key=True)
-    id_libro: Mapped[int] = mapped_column(ForeignKey("libros.id_libro"))
-    codigo_inventario: Mapped[int] = mapped_column(Integer, unique=True)
-    ubicacion: Mapped[str] = mapped_column(String(40))
-    estado: Mapped[str] = mapped_column(String(20), default="DISPONIBLE")
-    fecha_alta: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+class PrestamoYaDevuelto(Exception):
+    pass
 
-    libro: Mapped["Libro"] = relationship(back_populates="ejemplares")
-    prestamos: Mapped[list["Prestamo"]] = relationship(
-        secondary="prestamo_ejemplares",
-        back_populates="ejemplares",
-    )
 
-    def __repr__(self) -> str:
-        return (
-            f"Ejemplar(id_ejemplar={self.id_ejemplar!r}, id_libro={self.id_libro!r}, "
-            f"codigo_inventario={self.codigo_inventario!r}, estado={self.estado!r})"
-        )
+class Autor(Persistent):
+    def __init__(self, nombre_completo):
+        self.nombre_completo = nombre_completo.strip()
+        # Usamos el nombre normalizado como identificador del autor.
+        self.id_autor = self.nombre_completo.lower()
+        self.libros = PersistentList()
 
-class Libro(Base):
-    __tablename__ = "libros"
+    def agregar_libro(self, libro):
+        libro.cambiar_autor(self)
 
-    id_libro: Mapped[int] = mapped_column(primary_key=True)
-    isbn: Mapped[str] = mapped_column(String(20), unique=True)
-    titulo: Mapped[str] = mapped_column(String(200))
-    precio: Mapped[Decimal] = mapped_column(Numeric(10, 2))
-    id_autor: Mapped[int] = mapped_column(ForeignKey("autores.id_autor"))
-    activo: Mapped[bool] = mapped_column(Boolean, default=True)
-    observaciones: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
-    autor: Mapped["Autor"] = relationship(back_populates="libros")
-    ejemplares: Mapped[list["Ejemplar"]] = relationship(back_populates="libro")
+class Libro(Persistent):
+    def __init__(self, isbn, titulo, precio, autor):
+        self.isbn = isbn.strip()
+        self.titulo = titulo.strip()
 
-    def __repr__(self) -> str:
-        return (
-            f"Libro(id_libro={self.id_libro!r}, isbn={self.isbn!r}, "
-            f"titulo={self.titulo!r}, precio={self.precio!r}, activo={self.activo!r})"
-        )
-class Prestamo(Base):
-    __tablename__ = "prestamos"
+        try:
+            self.precio = Decimal(str(precio))
+        except (InvalidOperation, TypeError, ValueError):
+            raise PrecioInvalido("El precio debe ser un número válido.") from None
 
-    id_prestamo: Mapped[int] = mapped_column(primary_key=True)
-    id_socio: Mapped[int] = mapped_column(ForeignKey("socios.id_socio"))
-    fecha_prestamo: Mapped[date] = mapped_column(Date)
-    fecha_limite: Mapped[date] = mapped_column(Date)
-    fecha_devolucion: Mapped[date | None] = mapped_column(Date, nullable=True)
+        if not self.precio.is_finite() or self.precio < 0:
+            raise PrecioInvalido("El precio debe ser finito y no negativo.")
 
-    socio: Mapped["Socio"] = relationship(back_populates="prestamos")
-    ejemplares: Mapped[list["Ejemplar"]] = relationship(
-        secondary=prestamo_ejemplares,
-        back_populates="prestamos",
-    )
+        self.activo = True
+        self.autor = None
+        self.ejemplares = PersistentList()
+        self.cambiar_autor(autor)
 
-    def __repr__(self) -> str:
-        return (
-            f"Prestamo(id_prestamo={self.id_prestamo!r}, id_socio={self.id_socio!r}, "
-            f"fecha_prestamo={self.fecha_prestamo!r}, fecha_limite={self.fecha_limite!r}, "
-            f"fecha_devolucion={self.fecha_devolucion!r})"
-        )
+    def cambiar_autor(self, nuevo_autor):
+        if self.autor is not None:
+            self.autor.libros.remove(self)
+
+        self.autor = nuevo_autor
+        if self not in nuevo_autor.libros:
+            nuevo_autor.libros.append(self)
+
+    def agregar_ejemplar(self, ejemplar):
+        if ejemplar.libro is not None:
+            ejemplar.libro.ejemplares.remove(ejemplar)
+
+        ejemplar.libro = self
+        self.ejemplares.append(ejemplar)
+
+    def desactivar(self):
+        self.activo = False
+
+
+class Ejemplar(Persistent):
+    def __init__(self, codigo, libro):
+        self.codigo = codigo.strip()
+        self.estado = DISPONIBLE
+        self.libro = None
+        libro.agregar_ejemplar(self)
+
+
+class Socio(Persistent):
+    def __init__(self, id_socio, nombre):
+        self.id_socio = id_socio
+        self.nombre = nombre.strip()
+        self.activo = True
+        self.prestamos = PersistentList()
+
+    def activar(self):
+        self.activo = True
+
+    def desactivar(self):
+        self.activo = False
+
+
+class Prestamo(Persistent):
+    def __init__(self, id_prestamo, socio, ejemplares, fecha_limite):
+        if not socio.activo:
+            raise SocioInactivo("El socio está inactivo.")
+
+        ejemplares = list(ejemplares)
+        if len(ejemplares) == 0:
+            raise ValueError("El préstamo debe incluir al menos un ejemplar.")
+
+        for ejemplar in ejemplares:
+            if ejemplar.estado != DISPONIBLE:
+                raise EjemplarNoDisponible(
+                    f"El ejemplar {ejemplar.codigo} no está disponible."
+                )
+
+        self.id_prestamo = id_prestamo
+        self.socio = socio
+        self.ejemplares = PersistentList(ejemplares)
+        self.fecha_prestamo = date.today()
+        self.fecha_limite = fecha_limite
+        self.fecha_devolucion = None
+
+        socio.prestamos.append(self)
+        for ejemplar in self.ejemplares:
+            ejemplar.estado = PRESTADO
+
+    @property
+    def abierto(self):
+        return self.fecha_devolucion is None
+
+    @property
+    def retrasado(self):
+        return self.abierto and self.fecha_limite < date.today()
+
+    def devolver(self):
+        if not self.abierto:
+            raise PrestamoYaDevuelto("El préstamo ya se había devuelto.")
+
+        self.fecha_devolucion = date.today()
+        for ejemplar in self.ejemplares:
+            ejemplar.estado = DISPONIBLE
