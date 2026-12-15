@@ -13,8 +13,8 @@ from app.repositorios import (
 class UnidadDeTrabajo:
     """Abre ZODB, prepara repositorios y gestiona las transacciones."""
 
-    def __init__(self):
-        self.storage = FileStorage.FileStorage("datos/biblioteca.fs")
+    def __init__(self, ruta="datos/biblioteca.fs"):
+        self.storage = FileStorage.FileStorage(str(ruta))
         self.db = DB(self.storage)
         self.connection = self.db.open()
         self.root = self.connection.root()
