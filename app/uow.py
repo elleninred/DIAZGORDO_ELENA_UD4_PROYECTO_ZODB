@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from ZODB import DB, FileStorage
 import transaction
 
@@ -14,6 +16,8 @@ class UnidadDeTrabajo:
     """Abre ZODB, prepara repositorios y gestiona las transacciones."""
 
     def __init__(self, ruta="datos/biblioteca.fs"):
+        ruta = Path(ruta)
+        ruta.parent.mkdir(parents=True, exist_ok=True)
         self.storage = FileStorage.FileStorage(str(ruta))
         self.db = DB(self.storage)
         self.connection = self.db.open()

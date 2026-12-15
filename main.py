@@ -1,13 +1,15 @@
 """Punto de entrada de la aplicación."""
 
+import sys
+
 from app.interfaz import InterfazConsola
 from app.servicios import CatalogoServicio, PrestamosServicio, SociosServicio
 from app.uow import UnidadDeTrabajo
 
 
-def main():
+def main(ruta_db="datos/biblioteca.fs"):
     # Creamos una unidad de trabajo y la compartimos con los servicios.
-    uow = UnidadDeTrabajo()
+    uow = UnidadDeTrabajo(ruta_db)
 
     try:
         catalogo = CatalogoServicio(uow)
@@ -22,4 +24,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) > 2:
+        raise SystemExit("Uso: python main.py [ruta_a_biblioteca.fs]")
+
+    ruta_db = sys.argv[1] if len(sys.argv) == 2 else "datos/biblioteca.fs"
+    main(ruta_db)
