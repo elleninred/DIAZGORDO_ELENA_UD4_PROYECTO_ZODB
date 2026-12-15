@@ -46,11 +46,9 @@ class UnidadDeTrabajo:
         return False
 
     def commit(self):
-        """Confirma los cambios hechos durante la operación actual."""
         transaction.commit()
 
     def abort(self):
-        """Cancela los cambios de la operación actual."""
         transaction.abort()
 
     def close(self):
